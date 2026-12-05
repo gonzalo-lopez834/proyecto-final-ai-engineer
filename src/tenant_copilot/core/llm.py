@@ -5,6 +5,7 @@ when its API key is configured. Switching providers on failure is done by LangCh
 `ModelFallbackMiddleware`, which keeps tool calling working inside agents.
 """
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,7 +15,7 @@ from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_mistralai import ChatMistralAI
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from tenant_copilot.core.config import Settings
 
@@ -22,6 +23,32 @@ from tenant_copilot.core.config import Settings
 # dedicated langchain-openrouter package, whose async calls ignored the configured timeout and
 # hung in live tests, which would defeat the purpose of a fallback.
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def _with_total_deadline[M: BaseChatModel](model_cls: type[M]) -> type[M]:
+    """Subclass `model_cls` so one async call can never outlive `deadline_seconds`.
+
+    SDK timeouts bound each network read, not the whole call: a provider that keeps sending a
+    byte now and then never trips them (a live OpenRouter fallback took 420 s with a 60 s
+    timeout). The deadline wraps the whole call, SDK retries included, and raises
+    `TimeoutError`, which is exactly what makes the next fallback take over.
+    """
+
+    class WithDeadline(model_cls):  # type: ignore[valid-type, misc]
+        deadline_seconds: float = Field(default=60.0, gt=0)
+
+        async def _agenerate(self, *args: Any, **kwargs: Any) -> Any:
+            async with asyncio.timeout(self.deadline_seconds):
+                return await super()._agenerate(*args, **kwargs)
+
+    # Keep the provider's own name so traces still read "ChatOpenAI", not a wrapper name.
+    WithDeadline.__name__ = WithDeadline.__qualname__ = model_cls.__name__
+    return WithDeadline  # type: ignore[return-value]
+
+
+DeadlineChatGoogle = _with_total_deadline(ChatGoogleGenerativeAI)
+DeadlineChatMistral = _with_total_deadline(ChatMistralAI)
+DeadlineChatOpenAI = _with_total_deadline(ChatOpenAI)
 
 
 @dataclass(frozen=True)
@@ -63,31 +90,34 @@ def build_llm_stack(settings: Settings) -> LLMStack:
     retries = settings.llm_max_retries
     timeout = settings.llm_timeout_seconds
 
-    primary = ChatGoogleGenerativeAI(
+    primary = DeadlineChatGoogle(
         model=settings.model_name,
         google_api_key=settings.google_api_key,
         max_retries=retries,
         timeout=timeout,
+        deadline_seconds=timeout,
     )
 
     fallbacks: list[BaseChatModel] = []
     if settings.mistral_api_key is not None and settings.mistral_model_name:
         fallbacks.append(
-            ChatMistralAI(
+            DeadlineChatMistral(
                 model=settings.mistral_model_name,
                 api_key=settings.mistral_api_key,
                 max_retries=retries,
                 timeout=timeout,
+                deadline_seconds=timeout,
             )
         )
     if settings.openrouter_api_key is not None and settings.openrouter_model_name:
         fallbacks.append(
-            ChatOpenAI(
+            DeadlineChatOpenAI(
                 model=settings.openrouter_model_name,
                 api_key=settings.openrouter_api_key,
                 base_url=OPENROUTER_BASE_URL,
                 max_retries=retries,
                 timeout=timeout,
+                deadline_seconds=timeout,
             )
         )
     return LLMStack(primary=primary, fallbacks=tuple(fallbacks))

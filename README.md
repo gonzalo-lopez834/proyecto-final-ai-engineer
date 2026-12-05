@@ -109,7 +109,7 @@ Los especialistas **no ven la conversación**: reciben solo su instrucción y el
 
 ### Modelos y resiliencia
 
-Gemini es el modelo principal y OpenRouter (y opcionalmente Mistral) actúan como respaldo en orden. Los nombres de modelo y las claves vienen solo de variables de entorno; no hay ninguno escrito en el código. Los reintentos por defecto de los SDK retrasan el cambio de proveedor, por eso `LLM_MAX_RETRIES` vale 1 por defecto.
+Gemini es el modelo principal y OpenRouter (y opcionalmente Mistral) actúan como respaldo en orden. Los nombres de modelo y las claves vienen solo de variables de entorno; no hay ninguno escrito en el código. Los reintentos por defecto de los SDK retrasan el cambio de proveedor, por eso `LLM_MAX_RETRIES` vale 1 por defecto. Además, **cada llamada a un modelo tiene un plazo total** (`LLM_TIMEOUT_SECONDS`, reintentos incluidos): los timeouts de los SDK miden cada lectura de red, no la llamada entera, y un proveedor que va goteando bytes los esquiva (en una corrida real un respaldo tardó 420 s con un timeout de 60 s). Al vencer el plazo se pasa al siguiente proveedor.
 
 ### Observabilidad
 
@@ -147,7 +147,7 @@ Todo sale de variables de entorno (o de `.env`). Falta una requerida y la aplica
 | `EMBEDDING_DIMENSIONS` | no (1536) | Tamaño de los vectores; cambiarlo obliga a reindexar |
 | `OPENROUTER_API_KEY` + `OPENROUTER_MODEL_NAME` | no | Respaldo gratuito |
 | `MISTRAL_API_KEY` + `MISTRAL_MODEL_NAME` | no | Respaldo adicional |
-| `LLM_MAX_RETRIES`, `LLM_TIMEOUT_SECONDS` | no (1 y 60) | Cuándo se pasa al respaldo |
+| `LLM_MAX_RETRIES`, `LLM_TIMEOUT_SECONDS` | no (1 y 60) | Reintentos y plazo total (segundos) por llamada antes de pasar al respaldo |
 | `REDIS_URL` | no | Redis para índice, jobs y checkpoints |
 | `RAG_INDEX_NAME`, `CORPUS_DIR`, `INGEST_ON_STARTUP` | no | Índice y corpus |
 | `MAX_SUPERVISOR_STEPS`, `MAX_VISITS_PER_AGENT`, `RECURSION_LIMIT` | no (6, 2, 30) | Topes anti-bucle del supervisor |
