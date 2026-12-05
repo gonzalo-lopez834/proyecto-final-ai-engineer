@@ -6,6 +6,7 @@ are all there, ingestion is skipped. If the articles, the embedding model or its
 the fingerprint changes and everything is rebuilt from scratch.
 """
 
+import asyncio
 import hashlib
 import json
 from collections.abc import Sequence
@@ -13,7 +14,7 @@ from typing import Protocol
 
 from tenant_copilot.core.config import Settings
 from tenant_copilot.domain.models import DomainModel
-from tenant_copilot.rag.corpus import LegalChunk
+from tenant_copilot.rag.corpus import LegalChunk, load_corpus
 from tenant_copilot.rag.embeddings import Embedder, embed_chunks
 
 
@@ -77,6 +78,14 @@ async def ingest_corpus(
     # run sees an unfinished ingestion and redoes it.
     await index.set_fingerprint(fingerprint)
     return IngestResult(chunks=len(chunks), embedded=True)
+
+
+async def ensure_corpus_indexed(
+    index: IngestableIndex, embedder: Embedder, settings: Settings
+) -> IngestResult:
+    """Index the configured corpus if it is not already up to date (used at API startup)."""
+    chunks = await asyncio.to_thread(load_corpus, settings.corpus_dir)  # reads files: off-loop
+    return await ingest_corpus(index, embedder, chunks, signature=embedding_signature(settings))
 
 
 def _by_id(chunk: LegalChunk) -> str:

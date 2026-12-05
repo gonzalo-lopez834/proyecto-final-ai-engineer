@@ -164,3 +164,52 @@ async def test_a_failed_embedding_leaves_no_fingerprint_so_the_next_run_retries(
 
     result = await ingest_corpus(index, FakeEmbedder(), CHUNKS, signature="m:8")
     assert result.embedded is True
+
+
+# --- Startup ingestion ------------------------------------------------------------------------
+
+
+def make_settings(**overrides: Any):
+    from tenant_copilot.core.config import Settings
+
+    base: dict[str, Any] = {
+        "google_api_key": "g",
+        "model_name": "m",
+        "embedding_model": "e",
+    }
+    return Settings(_env_file=None, **(base | overrides))
+
+
+async def test_startup_ingestion_loads_the_configured_corpus_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from tenant_copilot.rag import ingest as ingest_module
+    from tenant_copilot.rag.ingest import ensure_corpus_indexed
+
+    loaded: list[Any] = []
+
+    def fake_load(directory: Any) -> list[LegalChunk]:
+        loaded.append(directory)
+        return [make_chunk("1"), make_chunk("2")]
+
+    monkeypatch.setattr(ingest_module, "load_corpus", fake_load)
+    settings = make_settings(corpus_dir=tmp_path)
+    index, embedder = FakeIndex(), FakeEmbedder()
+
+    first = await ensure_corpus_indexed(index, embedder, settings)
+    second = await ensure_corpus_indexed(index, embedder, settings)
+
+    assert loaded == [tmp_path, tmp_path]
+    assert (first.chunks, first.embedded) == (2, True)
+    assert second.embedded is False  # the restart did no embedding work
+    assert embedder.calls == 1
+
+
+def test_startup_ingestion_is_on_by_default_and_the_corpus_dir_is_configurable(tmp_path) -> None:
+    from tenant_copilot.core.config import ROOT_DIR
+
+    defaults = make_settings()
+
+    assert defaults.ingest_on_startup is True
+    assert defaults.corpus_dir == ROOT_DIR / "data" / "corpus"
+    assert make_settings(ingest_on_startup=False, corpus_dir=tmp_path).corpus_dir == tmp_path

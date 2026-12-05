@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     redis_url: RedisDsn = Field(default=RedisDsn("redis://localhost:6379"))
     # Name of the RediSearch index holding the legal chunks (never hard-coded in the code).
     rag_index_name: str = Field(default="tenant_copilot_legal", min_length=1)
+    corpus_dir: Path = ROOT_DIR / "data" / "corpus"  # the legal articles to index
+    # Index the corpus when the API starts. Safe on every start: nothing is re-embedded unless
+    # the articles or the embedding settings changed (see rag.ingest).
+    ingest_on_startup: bool = True
 
     # Stop conditions that keep the supervisor from looping forever.
     max_supervisor_steps: int = Field(default=6, gt=0)  # routing decisions per run

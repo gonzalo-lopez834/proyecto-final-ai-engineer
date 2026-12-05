@@ -1,0 +1,36 @@
+# One command to run everything:  docker compose up --build
+# Needs a .env file (copy .env.example). The first start embeds the legal corpus, which can take
+# a couple of minutes on a free API tier; later starts skip it.
+
+services:
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No published port on purpose: only the API talks to Redis, and a published 6379 would
+    # clash with any Redis already running on the host.
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Overrides whatever .env says: inside the compose network Redis is "redis", not localhost.
+      REDIS_URL: redis://redis:6379
+      OUTBOX_DIR: /app/outbox
+    ports:
+      - "${API_PORT:-8765}:8000"
+    volumes:
+      - ./outbox:/app/outbox
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis-data:
