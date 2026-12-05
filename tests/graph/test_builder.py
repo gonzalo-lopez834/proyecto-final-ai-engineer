@@ -1,12 +1,15 @@
 """End-to-end topology of the orchestrator with a scripted LLM (no network, no API key)."""
 
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
 from pydantic import Field
 
 from tenant_copilot.core.llm import LLMStack
@@ -73,8 +76,17 @@ def analyst_turn() -> list[AIMessage]:
     ]
 
 
-def make_graph(llm: ScriptedLLM):
-    return build_graph(LLMStack(llm), FakeRetriever(), limits=LIMITS)
+UNUSED_OUTBOX = Path("outbox-not-used-by-read-only-tests")
+
+
+def make_graph(llm: ScriptedLLM, outbox_dir: Path = UNUSED_OUTBOX, checkpointer: Any = None):
+    return build_graph(
+        LLMStack(llm),
+        FakeRetriever(),
+        limits=LIMITS,
+        outbox_dir=outbox_dir,
+        checkpointer=checkpointer,
+    )
 
 
 def happy_llm() -> ScriptedLLM:
@@ -103,6 +115,7 @@ async def test_happy_path_research_then_analysis_then_finish() -> None:
         "analyst",
         "supervisor",
         "synthesizer",
+        "gate",
     ]
 
 
@@ -186,3 +199,21 @@ def test_the_graph_can_be_drawn_for_the_readme() -> None:
 def test_invalid_limits_are_rejected_before_building(limit: int) -> None:
     with pytest.raises(ValueError):
         Limits(max_steps=limit, max_visits_per_agent=1)
+
+
+async def test_a_critical_task_pauses_after_the_synthesis_and_publishes_on_approval(
+    tmp_path,
+) -> None:
+    graph = make_graph(happy_llm(), outbox_dir=tmp_path, checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "job-9"}, **CONFIG}
+
+    paused = await graph.ainvoke(initial_state("Revisá el contrato y publicá el informe"), config)
+
+    (pause,) = paused["__interrupt__"]
+    assert pause.value["report"].startswith("FINAL")
+    assert list(tmp_path.iterdir()) == []
+
+    done = await graph.ainvoke(Command(resume={"approved": True}), config)
+
+    assert (tmp_path / "job-9.md").read_text(encoding="utf-8") == done["final_answer"]
+    assert done["published_path"] == str(tmp_path / "job-9.md")

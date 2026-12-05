@@ -1,11 +1,12 @@
 """Settings must come from the environment, fail fast, and never leak secrets."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from tenant_copilot.core.config import Settings, get_settings
+from tenant_copilot.core.config import ROOT_DIR, Settings, get_settings
 
 REQUIRED = {
     "GOOGLE_API_KEY": "test-google-key",
@@ -190,3 +191,11 @@ def test_orchestration_limits_have_safe_defaults_and_can_be_overridden(
 def test_orchestration_limits_must_be_positive(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     with pytest.raises(ValidationError):
         load(monkeypatch, **{name: "0"})
+
+
+def test_the_outbox_directory_is_configurable_with_a_project_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert load(monkeypatch).outbox_dir == ROOT_DIR / "outbox"
+
+    assert load(monkeypatch, OUTBOX_DIR=str(tmp_path)).outbox_dir == tmp_path

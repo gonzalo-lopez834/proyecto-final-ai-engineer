@@ -8,6 +8,8 @@ import asyncio
 import sys
 from pathlib import Path
 
+from langgraph.checkpoint.memory import InMemorySaver
+
 from tenant_copilot.core.config import get_settings
 from tenant_copilot.core.llm import build_llm_stack
 from tenant_copilot.graph.builder import build_graph, initial_state
@@ -32,11 +34,20 @@ async def main(contract_path: str, task: str) -> None:
             build_llm_stack(settings),
             HybridRetriever(index, build_embedder(settings)),
             limits=Limits(settings.max_supervisor_steps, settings.max_visits_per_agent),
+            outbox_dir=settings.outbox_dir,
+            checkpointer=InMemorySaver(),
         )
-        config = {"recursion_limit": settings.recursion_limit}
+        config = {
+            "recursion_limit": settings.recursion_limit,
+            "configurable": {"thread_id": "cli-review"},
+        }
         final: dict = {}
         async for event in graph.astream(initial_state(task, contract), config, stream_mode="updates"):
             for node, update in event.items():
+                if node == "__interrupt__":
+                    print("
+[PAUSA] Aprobación humana requerida; el informe no se publicó.")
+                    continue
                 note = update.get("supervisor_reasoning", "")
                 print(f"-> {node}" + (f": {update['next_agent']} | {note}" if note else ""))
                 final.update(update)

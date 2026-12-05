@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     max_visits_per_agent: int = Field(default=2, gt=0)  # first pass plus one refinement
     recursion_limit: int = Field(default=30, gt=0)  # LangGraph hard ceiling (safety net)
 
+    # Where approved reports are "published" (the simulated side effect of the approval flow).
+    outbox_dir: Path = ROOT_DIR / "outbox"
+
     # Observability (LangSmith)
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None

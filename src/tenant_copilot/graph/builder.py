@@ -1,15 +1,17 @@
 """Graph assembly: supervisor -> specialists -> supervisor ... -> synthesizer -> END."""
 
+from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from tenant_copilot.agents.analyst import build_analyst_node
 from tenant_copilot.agents.researcher import build_research_node
 from tenant_copilot.core.llm import LLMStack
+from tenant_copilot.graph.hitl import attach_hitl
 from tenant_copilot.graph.routing import Limits, SupervisorDecision
 from tenant_copilot.graph.state import OrchestratorState
 from tenant_copilot.graph.supervisor import (
@@ -25,6 +27,7 @@ def build_graph(
     retriever: Retriever,
     *,
     limits: Limits,
+    outbox_dir: Path,
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """Compile the orchestrator graph.
@@ -33,7 +36,9 @@ def build_graph(
         stack: the primary LLM plus its fallbacks, shared by every node.
         retriever: legal search used by the researcher's tool.
         limits: step and refinement budgets that bound the supervisor loop.
-        checkpointer: persists the state after every node, so a run survives restarts.
+        outbox_dir: where an approved report is published.
+        checkpointer: persists the state after every node, so a run survives restarts. Required
+            for the human-approval pause: `interrupt` cannot resume without it.
     """
     builder = StateGraph(OrchestratorState)
     builder.add_node("supervisor", make_supervisor_node(stack.structured(SupervisorDecision), limits))
@@ -49,7 +54,8 @@ def build_graph(
     )
     builder.add_edge("researcher", "supervisor")
     builder.add_edge("analyst", "supervisor")
-    builder.add_edge("synthesizer", END)
+    # synthesizer -> gate -> [approval (interrupt) -> publish] -> END
+    attach_hitl(builder, after="synthesizer", outbox_dir=outbox_dir)
     return builder.compile(checkpointer=checkpointer)
 
 
