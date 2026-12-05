@@ -79,7 +79,7 @@ SCENARIOS = [
     ),
     Scenario(
         "Pregunta fuera de alcance",
-        "El sistema no inventa: reconoce que la normativa indexada no responde.",
+        "El supervisor la declara fuera de alcance y el sintetizador rechaza sin llamar a ningún agente.",
         "¿Cuál es la capital de Francia?",
     ),
     Scenario(
