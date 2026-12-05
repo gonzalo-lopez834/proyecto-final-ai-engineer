@@ -45,3 +45,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
+markers = [
+    "integration: needs a running Redis 8 (docker run -d -p 6379:6379 redis:8); skipped without one",
+]

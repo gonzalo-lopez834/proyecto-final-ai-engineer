@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     # State and persistence
     redis_url: RedisDsn = Field(default=RedisDsn("redis://localhost:6379"))
+    # Name of the RediSearch index holding the legal chunks (never hard-coded in the code).
+    rag_index_name: str = Field(default="tenant_copilot_legal", min_length=1)
 
     # Observability (LangSmith)
     langsmith_tracing: bool = False

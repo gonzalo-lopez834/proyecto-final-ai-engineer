@@ -26,6 +26,7 @@ OPTIONAL = (
     "LLM_MAX_RETRIES",
     "LLM_TIMEOUT_SECONDS",
     "EMBEDDING_DIMENSIONS",
+    "RAG_INDEX_NAME",
 )
 
 
@@ -154,6 +155,16 @@ def test_embedding_dimensions_default_and_validation(monkeypatch: pytest.MonkeyP
 
     with pytest.raises(ValidationError, match="embedding_dimensions"):
         load(monkeypatch, EMBEDDING_DIMENSIONS="0")
+
+
+def test_rag_index_name_comes_from_the_environment_with_a_safe_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert load(monkeypatch).rag_index_name == "tenant_copilot_legal"
+    assert load(monkeypatch, RAG_INDEX_NAME="other_index").rag_index_name == "other_index"
+
+    with pytest.raises(ValidationError, match="rag_index_name"):
+        load(monkeypatch, RAG_INDEX_NAME="")
 
 
 def test_settings_are_cached(monkeypatch: pytest.MonkeyPatch) -> None:
