@@ -10,7 +10,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_mistralai import ChatMistralAI
-from langchain_openrouter import ChatOpenRouter
+from langchain_openai import ChatOpenAI
 
 from tenant_copilot.core.config import Settings
 from tenant_copilot.core.llm import LLMStack, build_llm_stack
@@ -92,8 +92,10 @@ def test_fallbacks_are_mistral_then_openrouter() -> None:
     first, second = stack.fallbacks
     assert isinstance(first, ChatMistralAI)
     assert first.model == "mistral-test"
-    assert isinstance(second, ChatOpenRouter)
+    # OpenRouter speaks the OpenAI protocol, so it is reached through ChatOpenAI + its base URL
+    assert isinstance(second, ChatOpenAI)
     assert second.model_name == "openrouter-test"
+    assert second.openai_api_base == "https://openrouter.ai/api/v1"
 
 
 def test_a_single_configured_fallback_is_used_alone() -> None:
@@ -102,7 +104,7 @@ def test_a_single_configured_fallback_is_used_alone() -> None:
     stack = build_llm_stack(settings)
 
     assert len(stack.fallbacks) == 1
-    assert isinstance(stack.fallbacks[0], ChatOpenRouter)
+    assert isinstance(stack.fallbacks[0], ChatOpenAI)
 
 
 def test_every_model_uses_the_configured_retry_limit() -> None:

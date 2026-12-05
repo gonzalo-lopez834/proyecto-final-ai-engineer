@@ -11,9 +11,14 @@ from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_mistralai import ChatMistralAI
-from langchain_openrouter import ChatOpenRouter
+from langchain_openai import ChatOpenAI
 
 from tenant_copilot.core.config import Settings
+
+# OpenRouter exposes an OpenAI-compatible API. We reach it with ChatOpenAI instead of the
+# dedicated langchain-openrouter package, whose async calls ignored the configured timeout and
+# hung in live tests, which would defeat the purpose of a fallback.
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 @dataclass(frozen=True)
@@ -54,9 +59,10 @@ def build_llm_stack(settings: Settings) -> LLMStack:
         )
     if settings.openrouter_api_key is not None and settings.openrouter_model_name:
         fallbacks.append(
-            ChatOpenRouter(
+            ChatOpenAI(
                 model=settings.openrouter_model_name,
                 api_key=settings.openrouter_api_key,
+                base_url=OPENROUTER_BASE_URL,
                 max_retries=retries,
                 timeout=timeout,
             )
