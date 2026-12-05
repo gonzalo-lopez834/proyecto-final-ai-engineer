@@ -1,8 +1,10 @@
 """Tracing is opt-in, always redacted, and every run can be found by its job id."""
 
+import os
 from typing import Any
 
 import pytest
+from langsmith import utils as langsmith_utils
 from langchain_core.tracers.langchain import LangChainTracer
 
 from tenant_copilot.core.config import Settings
@@ -79,15 +81,28 @@ def test_run_config_attaches_the_tracer_when_there_is_one() -> None:
     assert config["callbacks"] == [tracer]
 
 
-def test_a_global_tracing_flag_in_the_environment_is_flagged_because_it_would_double_trace(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("flag", ["LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"])
+def test_a_global_tracing_flag_is_switched_off_because_its_client_would_not_redact(
+    monkeypatch: pytest.MonkeyPatch, flag: str
 ) -> None:
+    # docker compose's env_file turns every .env line into a real environment variable, so the
+    # flag that enables our own tracer would also enable LangChain's unredacted default one.
+    monkeypatch.setenv(flag, "true")
+
+    build_tracer(settings(langsmith_tracing=True, langsmith_api_key="ls-key"))
+
+    assert flag not in os.environ
+    assert not langsmith_utils.tracing_is_enabled()
+
+
+def test_the_global_flag_is_also_switched_off_when_our_tracing_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    disabled = settings()  # built first: Settings itself reads the same variable
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
 
-    with caplog.at_level("WARNING"):
-        build_tracer(settings(langsmith_tracing=True, langsmith_api_key="ls-key"))
-
-    assert "LANGSMITH_TRACING" in caplog.text
+    assert build_tracer(disabled) is None
+    assert "LANGSMITH_TRACING" not in os.environ
 
 
 def test_flush_sends_pending_traces() -> None:
