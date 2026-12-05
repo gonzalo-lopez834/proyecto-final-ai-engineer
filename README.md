@@ -163,6 +163,21 @@ python scripts/run_scenarios.py   # corre los escenarios por el runtime real y e
 
 La suite usa LLM falsos guionados (sin red ni claves) y, donde importa, un Redis real. `scripts/run_scenarios.py` ejecuta siete escenarios de punta a punta y deja el resultado, con el `job_id` de cada corrida para encontrarla en LangSmith, en [`docs/evidence/scenario_runs.md`](docs/evidence/scenario_runs.md).
 
+### Trazas en LangSmith
+
+Capturas de la corrida de [`scenario_runs.md`](docs/evidence/scenario_runs.md), en `docs/evidence/traces/`:
+
+| Captura | Qué muestra |
+|---------|-------------|
+| `01a-…`, `01b-…` | Revisión completa: supervisor, dos rondas de investigador y analista (el supervisor devolvió el trabajo al ver cláusulas sin verificar), sintetizador y `gate`; y la herramienta `search_legal_corpus` |
+| `02-calculo-ajuste.png` | El analista usa `calculate_rent_adjustment` (0,00 s, sin modelo) |
+| `03-fallback-gemini-429.png` | Gemini responde `429 RESOURCE_EXHAUSTED` y la corrida continúa con OpenRouter |
+| `04a-…`, `04b-…` | Acción crítica aprobada: pausa en `approval` (primera traza) y reanudación hasta `publish` (segunda traza, mismo `job_id`) |
+| `05-fuera-de-alcance.png` | Consulta ajena: solo `supervisor` y `synthesizer`, sin llamar a ningún agente |
+| `06-accion-rechazada.png` | Acción crítica rechazada: la reanudación termina en `approval` sin `publish` |
+
+> En esa corrida, dos escenarios tardaron 450 s y 877 s: Gemini agotó su cuota y el respaldo gratuito de OpenRouter fue muy lento. Fue lo que motivó el plazo total por llamada descripto en "Modelos y resiliencia". Las trazas se tomaron antes de ese arreglo.
+
 ## Limitaciones conocidas
 
 - **Vigencia legal:** el corpus tiene fecha de corte y la normativa cambia. Hay un proyecto de ley en trámite que no está incorporado. Verificar siempre contra la fuente oficial.
