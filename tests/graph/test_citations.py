@@ -62,3 +62,17 @@ def test_a_malformed_tool_result_yields_no_ids_instead_of_crashing() -> None:
     messages = [ToolMessage(name="search_legal_corpus", tool_call_id="1", content="not json")]
 
     assert search_hit_ids(messages) == []
+
+
+def test_ids_grouped_in_one_bracket_are_extracted_one_by_one() -> None:
+    text = "Plazo [ccyc_locacion:1197, ccyc_locacion:1198; ley_simple_alquileres:plazos] fin."
+
+    assert cited_ids(text) == [
+        "ccyc_locacion:1197",
+        "ccyc_locacion:1198",
+        "ley_simple_alquileres:plazos",
+    ]
+
+
+def test_a_group_mixing_ids_and_prose_only_yields_the_ids() -> None:
+    assert cited_ids("[ccyc_locacion:1198, ver nota] y [decision 2]") == ["ccyc_locacion:1198"]

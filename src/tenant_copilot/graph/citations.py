@@ -7,14 +7,24 @@ the search tool. These pure helpers find the cited ids and flag the ones with no
 import re
 from collections.abc import Collection, Sequence
 
-# "[ccyc_locacion:1198]": a corpus name, a colon and an article key. Other bracketed text
-# ("[...truncated...]", "[REDACTED]", "[1]") does not match.
-_CITATION = re.compile(r"\[([A-Za-z0-9_]+:[A-Za-z0-9_.\-]+)\]")
+# A citation is "ccyc_locacion:1198": a corpus name, a colon and an article key. Models often
+# group several in one bracket ("[a:1, b:2]"), so brackets are split first and every part is
+# checked on its own. Other bracketed text ("[...truncated...]", "[REDACTED]", "[1]") has no part
+# that matches.
+_BRACKETS = re.compile(r"\[([^\[\]]+)\]")
+_SEPARATORS = re.compile(r"[,;]")
+_ID = re.compile(r"[A-Za-z0-9_]+:[A-Za-z0-9_.\-]+")
 
 
 def cited_ids(text: str) -> list[str]:
     """Article ids cited in `text`, in order of first appearance, without duplicates."""
-    return list(dict.fromkeys(_CITATION.findall(text)))
+    found = [
+        part.strip()
+        for group in _BRACKETS.findall(text)
+        for part in _SEPARATORS.split(group)
+        if _ID.fullmatch(part.strip())
+    ]
+    return list(dict.fromkeys(found))
 
 
 def unverified_ids(cited: Sequence[str], known: Collection[str]) -> list[str]:
