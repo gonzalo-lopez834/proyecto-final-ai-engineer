@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # Name of the RediSearch index holding the legal chunks (never hard-coded in the code).
     rag_index_name: str = Field(default="tenant_copilot_legal", min_length=1)
 
+    # Stop conditions that keep the supervisor from looping forever.
+    max_supervisor_steps: int = Field(default=6, gt=0)  # routing decisions per run
+    max_visits_per_agent: int = Field(default=2, gt=0)  # first pass plus one refinement
+    recursion_limit: int = Field(default=30, gt=0)  # LangGraph hard ceiling (safety net)
+
     # Observability (LangSmith)
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None

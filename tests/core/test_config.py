@@ -173,3 +173,20 @@ def test_settings_are_cached(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Settings, "model_config", {**Settings.model_config, "env_file": None})
 
     assert get_settings() is get_settings()
+
+
+def test_orchestration_limits_have_safe_defaults_and_can_be_overridden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    defaults = load(monkeypatch)
+    assert (defaults.max_supervisor_steps, defaults.max_visits_per_agent) == (6, 2)
+    assert defaults.recursion_limit == 30
+
+    custom = load(monkeypatch, MAX_SUPERVISOR_STEPS="4", RECURSION_LIMIT="20")
+    assert (custom.max_supervisor_steps, custom.recursion_limit) == (4, 20)
+
+
+@pytest.mark.parametrize("name", ["MAX_SUPERVISOR_STEPS", "MAX_VISITS_PER_AGENT", "RECURSION_LIMIT"])
+def test_orchestration_limits_must_be_positive(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    with pytest.raises(ValidationError):
+        load(monkeypatch, **{name: "0"})
