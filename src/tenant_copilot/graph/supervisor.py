@@ -58,7 +58,7 @@ def digest(state: OrchestratorState) -> str:
         return "(no contributions yet)"
     return "\n\n".join(
         f"[decision {c['step']}] {c['agent'].upper()} (asked: {c['instruction'][:200]})\n"
-        f"{clip(c['output'], 3500)}"
+        f"{clip(c['output'])}"
         for c in contributions
     )
 

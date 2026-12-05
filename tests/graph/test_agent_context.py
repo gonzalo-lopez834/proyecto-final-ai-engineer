@@ -67,3 +67,12 @@ def test_clip_truncates_and_marks_the_cut() -> None:
 
     assert clipped.endswith("[...truncated...]")
     assert len(clipped) < MAX_CONTEXT_CHARS + 30
+
+
+def test_the_supervisor_digest_keeps_a_full_length_specialist_output() -> None:
+    from tenant_copilot.graph.supervisor import digest
+
+    long_output = "x" * MAX_CONTEXT_CHARS
+    state: Any = {"contributions": [contribution("analyst", long_output)]}
+
+    assert long_output in digest(state)
