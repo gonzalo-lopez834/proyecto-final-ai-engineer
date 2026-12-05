@@ -178,6 +178,8 @@ Todo sale de variables de entorno (o de `.env`). Falta una requerida y la aplica
 
 ## Tests y evidencia
 
+Guía paso a paso para probar todo desde la terminal (PowerShell): [`docs/guia-de-pruebas.md`](docs/guia-de-pruebas.md).
+
 ```bash
 pytest                       # los tests de integración se saltean solos si no hay Redis
 python scripts/run_scenarios.py   # corre los escenarios por el runtime real y escribe la evidencia
