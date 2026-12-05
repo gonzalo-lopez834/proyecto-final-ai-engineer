@@ -4,10 +4,12 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_mistralai import ChatMistralAI
 from langchain_openai import ChatOpenAI
@@ -144,3 +146,61 @@ async def test_the_error_surfaces_when_every_model_fails() -> None:
 
     with pytest.raises(RuntimeError, match="provider down"):
         await agent.ainvoke({"messages": [("user", "hola")]})
+
+
+# --- Structured output with fallback ----------------------------------------------------------
+
+
+class Verdict(BaseModel):
+    ok: bool
+
+
+class StructuredFake(GenericFakeChatModel):
+    """A chat model whose structured output is either a fixed value or a provider failure."""
+
+    result: Any = None
+    asked_schemas: list[Any] = []
+
+    def with_structured_output(self, schema: Any, **kwargs: Any) -> Any:
+        self.asked_schemas.append(schema)
+
+        def run(_: Any) -> Any:
+            if isinstance(self.result, Exception):
+                raise self.result
+            return self.result
+
+        return RunnableLambda(run)
+
+
+def fake(result: Any) -> StructuredFake:
+    return StructuredFake(messages=iter([]), result=result, asked_schemas=[])
+
+
+async def test_structured_output_uses_the_primary_model_when_it_works() -> None:
+    primary, backup = fake(Verdict(ok=True)), fake(Verdict(ok=False))
+
+    result = await LLMStack(primary, (backup,)).structured(Verdict).ainvoke("hola")
+
+    assert result == Verdict(ok=True)
+    assert primary.asked_schemas == [Verdict]
+
+
+async def test_structured_output_falls_back_in_order_when_the_primary_fails() -> None:
+    stack = LLMStack(
+        fake(RuntimeError("quota")), (fake(RuntimeError("down")), fake(Verdict(ok=False)))
+    )
+
+    assert await stack.structured(Verdict).ainvoke("hola") == Verdict(ok=False)
+
+
+async def test_structured_output_raises_when_every_model_fails() -> None:
+    stack = LLMStack(fake(RuntimeError("quota")), (fake(RuntimeError("down")),))
+
+    with pytest.raises(RuntimeError, match="quota|down"):
+        await stack.structured(Verdict).ainvoke("hola")
+
+
+async def test_structured_output_works_without_any_fallback() -> None:
+    assert await LLMStack(fake(Verdict(ok=True))).structured(Verdict).ainvoke("x") == Verdict(
+        ok=True
+    )

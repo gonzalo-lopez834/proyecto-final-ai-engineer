@@ -12,6 +12,7 @@ from tenant_copilot.domain.models import (
     Clause,
     ClauseType,
     Finding,
+    GroundedAnswer,
     LegalStatus,
     RentalContract,
     ReviewReport,
@@ -142,3 +143,28 @@ def test_report_serializes_to_json_and_back() -> None:
     report = ReviewReport(findings=[make_finding()], corpus_cutoff=date(2026, 11, 21))
 
     assert ReviewReport.model_validate_json(report.model_dump_json()) == report
+
+
+# --- Grounded answers -------------------------------------------------------------------------
+
+
+def test_an_answerable_reply_must_carry_citations() -> None:
+    with pytest.raises(ValidationError, match="citation"):
+        GroundedAnswer(question="¿q?", answer="algo", answerable=True)
+
+
+def test_a_reply_that_cannot_be_answered_must_not_carry_citations() -> None:
+    with pytest.raises(ValidationError, match="citations"):
+        GroundedAnswer(
+            question="¿q?", answer="No lo sé", answerable=False, citations=[make_citation()]
+        )
+
+
+def test_valid_grounded_replies_keep_the_disclaimer() -> None:
+    cited = GroundedAnswer(
+        question="¿q?", answer="algo", answerable=True, citations=[make_citation()]
+    )
+    unknown = GroundedAnswer(question="¿q?", answer="No lo sé", answerable=False)
+
+    assert cited.disclaimer == unknown.disclaimer == DISCLAIMER
+    assert cited.citations[0].chunk_id is None  # optional: manual citations need no chunk

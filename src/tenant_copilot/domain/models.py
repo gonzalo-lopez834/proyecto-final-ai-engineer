@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DISCLAIMER = (
     "Este informe es orientativo y no reemplaza el asesoramiento de un abogado. "
@@ -78,6 +78,35 @@ class Citation(DomainModel):
     law: str = Field(min_length=1, description="Law or code, e.g. 'CCyC' or 'DNU 70/2023'.")
     article: str = Field(min_length=1)
     status: LegalStatus
+    chunk_id: str | None = Field(
+        default=None, description="Id of the indexed chunk this citation was built from."
+    )
+
+
+class GroundedAnswer(DomainModel):
+    """The reply to a legal question: backed by citations, or an explicit "I don't know".
+
+    The two states are mutually exclusive by construction, so a consumer never has to guess
+    whether an answer without sources is trustworthy.
+    """
+
+    question: str = Field(min_length=1)
+    answer: str = Field(min_length=1)
+    answerable: bool
+    citations: list[Citation] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    corpus_cutoff: date | None = Field(
+        default=None, description="Most recent verification date among the sources consulted."
+    )
+    disclaimer: str = DISCLAIMER
+
+    @model_validator(mode="after")
+    def _citations_match_answerability(self) -> "GroundedAnswer":
+        if self.answerable and not self.citations:
+            raise ValueError("an answerable reply must carry at least one citation")
+        if not self.answerable and self.citations:
+            raise ValueError("a reply that cannot be answered must not carry citations")
+        return self
 
 
 class Finding(DomainModel):

@@ -6,12 +6,15 @@ when its API key is configured. Switching providers on failure is done by LangCh
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import BaseChatModel, LanguageModelInput
+from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_mistralai import ChatMistralAI
 from langchain_openai import ChatOpenAI
+from pydantic import BaseModel
 
 from tenant_copilot.core.config import Settings
 
@@ -33,6 +36,20 @@ class LLMStack:
         if not self.fallbacks:
             return []
         return [ModelFallbackMiddleware(*self.fallbacks)]
+
+    def structured(self, schema: type[BaseModel]) -> Runnable[LanguageModelInput, Any]:
+        """A runnable that returns `schema` instances, trying each provider in order.
+
+        Middleware only applies inside agents, so plain structured-output calls (extraction,
+        grounded answers) get the same resilience here: every model is bound to the schema and
+        chained with `with_fallbacks`.
+        """
+        primary = self.primary.with_structured_output(schema)
+        if not self.fallbacks:
+            return primary
+        return primary.with_fallbacks(
+            [model.with_structured_output(schema) for model in self.fallbacks]
+        )
 
 
 def build_llm_stack(settings: Settings) -> LLMStack:
