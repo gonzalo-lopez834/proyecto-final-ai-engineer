@@ -1,0 +1,98 @@
+[
+  {
+    "question": "¿Cuál es el plazo máximo que puede tener un contrato de alquiler de vivienda?",
+    "relevant_ids": ["ccyc_locacion:1197", "ley_simple_alquileres:plazos"]
+  },
+  {
+    "question": "¿Se puede hacer un contrato de alquiler de una vivienda por 30 años?",
+    "relevant_ids": ["ccyc_locacion:1197", "ley_simple_alquileres:plazos"]
+  },
+  {
+    "question": "¿Qué pasa si el contrato de alquiler no fija ningún plazo?",
+    "relevant_ids": ["ccyc_locacion:1198"]
+  },
+  {
+    "question": "¿El contrato de alquiler tiene que hacerse por escrito?",
+    "relevant_ids": ["ccyc_locacion:1188", "ley_simple_alquileres:contrato-de-alquiler"]
+  },
+  {
+    "question": "¿En qué moneda se puede pactar el alquiler?",
+    "relevant_ids": ["ccyc_locacion:1199", "ley_simple_alquileres:pago"]
+  },
+  {
+    "question": "¿Cada cuánto tiempo se puede pactar el pago del alquiler?",
+    "relevant_ids": ["ccyc_locacion:1196", "ley_simple_alquileres:pago"]
+  },
+  {
+    "question": "¿Qué índice puedo usar para ajustar el valor del alquiler?",
+    "relevant_ids": ["ley_simple_alquileres:ajustes", "ccyc_locacion:1199"]
+  },
+  {
+    "question": "¿Me tienen que devolver el depósito en garantía cuando termina el contrato?",
+    "relevant_ids": ["ley_simple_alquileres:deposito-en-garantia", "ccyc_locacion:1196"]
+  },
+  {
+    "question": "¿Quién paga las expensas extraordinarias del edificio?",
+    "relevant_ids": ["ccyc_locacion:1209", "ley_simple_alquileres:expensas"]
+  },
+  {
+    "question": "¿El inquilino puede subalquilar una parte de la vivienda?",
+    "relevant_ids": ["ccyc_locacion:1214"]
+  },
+  {
+    "question": "¿Qué pasa con el contrato si el inquilino fallece?",
+    "relevant_ids": ["ccyc_locacion:1189", "ccyc_locacion:1190"]
+  },
+  {
+    "question": "¿Puedo usar la propiedad alquilada para una actividad distinta a la acordada?",
+    "relevant_ids": ["ccyc_locacion:1205", "ccyc_locacion:1194"]
+  },
+  {
+    "question": "¿Cuánto tengo que pagar si quiero rescindir el contrato antes de que termine?",
+    "relevant_ids": ["ccyc_locacion:1221"]
+  },
+  {
+    "question": "¿Cuántos días me tienen que dar para pagar antes de iniciar un desalojo por falta de pago?",
+    "relevant_ids": ["ccyc_locacion:1222", "ley_simple_alquileres:intimacion-de-pago-y-desalojo"]
+  },
+  {
+    "question": "¿En qué estado tengo que devolver la vivienda cuando termina el contrato?",
+    "relevant_ids": ["ccyc_locacion:1210"]
+  },
+  {
+    "question": "¿Qué pasa si sigo viviendo en la casa cuando ya venció el contrato?",
+    "relevant_ids": ["ccyc_locacion:1218"]
+  },
+  {
+    "question": "¿En qué casos el dueño puede dar por terminado el contrato por falta de pago?",
+    "relevant_ids": ["ccyc_locacion:1219", "ley_simple_alquileres:finalizacion-del-contrato"]
+  },
+  {
+    "question": "¿Puedo retirar las mejoras que hice cuando termine el alquiler?",
+    "relevant_ids": ["ccyc_locacion:1224", "ley_simple_alquileres:mejoras"]
+  },
+  {
+    "question": "¿Quién se hace cargo de una reparación urgente de la vivienda?",
+    "relevant_ids": ["ley_simple_alquileres:gastos-de-reparacion"]
+  },
+  {
+    "question": "¿Qué ley de alquileres derogó el DNU 70/2023?",
+    "relevant_ids": ["dnu_70_2023_locaciones:249"]
+  },
+  {
+    "question": "¿Puede un juez anular una cláusula abusiva de mi contrato?",
+    "relevant_ids": ["ccyc_contratos_generales:989"]
+  },
+  {
+    "question": "¿Hay que registrar el contrato de alquiler en AFIP?",
+    "relevant_ids": ["ley_simple_alquileres:registro-del-contrato-en-afip-exencion-de-impuestos"]
+  },
+  {
+    "question": "¿Qué dice el artículo 1204 bis?",
+    "relevant_ids": ["ccyc_locacion:1204-bis"]
+  },
+  {
+    "question": "¿Qué establece el artículo 1223 sobre el desalojo?",
+    "relevant_ids": ["ccyc_locacion:1223"]
+  }
+]
