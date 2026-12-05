@@ -48,6 +48,8 @@ class RedisChunkIndex:
         self._redis = redis
         self._name = name
         self._prefix = f"{name}:"
+        # Not under the document prefix, so it can never be mistaken for an indexed chunk.
+        self._fingerprint_key = f"meta:{name}:fingerprint"
         self._dimensions = dimensions
 
     # --- Lifecycle ----------------------------------------------------------------------------
@@ -81,16 +83,25 @@ class RedisChunkIndex:
                 raise
 
     async def reset(self) -> None:
-        """Drop the index together with its documents (a missing index is not an error)."""
+        """Drop the index with its documents and fingerprint (a missing index is not an error)."""
         try:
             await self._redis.ft(self._name).dropindex(delete_documents=True)
         except ResponseError as error:
             if not _is_missing_index(error):
                 raise
+        await self._redis.delete(self._fingerprint_key)
 
     async def count(self) -> int:
         info = await self._redis.ft(self._name).info()
         return int(info["num_docs"])
+
+    async def get_fingerprint(self) -> str | None:
+        """Hash of what was last ingested, or None if no ingestion ever completed."""
+        value = await self._redis.get(self._fingerprint_key)
+        return None if value is None else _text(value)
+
+    async def set_fingerprint(self, value: str) -> None:
+        await self._redis.set(self._fingerprint_key, value)
 
     # --- Writing ------------------------------------------------------------------------------
 

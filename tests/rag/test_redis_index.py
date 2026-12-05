@@ -115,6 +115,19 @@ async def test_chunks_and_vectors_must_pair_up(index: RedisChunkIndex) -> None:
         await index.upsert(CHUNKS, VECTORS[:2])
 
 
+async def test_the_fingerprint_is_stored_and_cleared_with_the_index(
+    index: RedisChunkIndex,
+) -> None:
+    assert await index.get_fingerprint() is None
+
+    await index.set_fingerprint("abc123")
+    assert await index.get_fingerprint() == "abc123"
+
+    await index.reset()
+    await index.create()
+    assert await index.get_fingerprint() is None
+
+
 # --- Searching by meaning ---------------------------------------------------------------------
 
 
