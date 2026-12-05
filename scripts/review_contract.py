@@ -45,8 +45,7 @@ async def main(contract_path: str, task: str) -> None:
         async for event in graph.astream(initial_state(task, contract), config, stream_mode="updates"):
             for node, update in event.items():
                 if node == "__interrupt__":
-                    print("
-[PAUSA] Aprobación humana requerida; el informe no se publicó.")
+                    print("\n[PAUSA] Aprobación humana requerida; el informe no se publicó.")
                     continue
                 note = update.get("supervisor_reasoning", "")
                 print(f"-> {node}" + (f": {update['next_agent']} | {note}" if note else ""))
