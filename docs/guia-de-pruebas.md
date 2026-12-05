@@ -22,7 +22,7 @@ pytest
 Los tests de integración necesitan un Redis real y **se saltean solos** si no lo hay. Para correrlos:
 
 ```powershell
-docker run -d --name tenant-redis -p 6379:6379 redis:8
+docker run -d --name tenant-redis -p 127.0.0.1:6379:6379 redis:8
 pytest
 ```
 

@@ -22,7 +22,7 @@ Eso levanta Redis 8 y la API en `http://localhost:8765` (cambiable con `API_PORT
 Sin Docker para la API (Redis sí hace falta):
 
 ```bash
-docker run -d --name tenant-redis -p 6379:6379 redis:8
+docker run -d --name tenant-redis -p 127.0.0.1:6379:6379 redis:8
 python -m venv .venv && .venv/Scripts/activate        # en Linux/Mac: source .venv/bin/activate
 pip install -e ".[dev]"
 python scripts/ingest_corpus.py                        # una vez; es idempotente
@@ -217,5 +217,6 @@ Capturas de la corrida de [`scenario_runs.md`](docs/evidence/scenario_runs.md), 
 - **Enmascarado de datos personales:** son patrones de identificadores argentinos conocidos; **no detecta nombres de personas ni domicilios** en texto libre.
 - **Fecha de corte:** las respuestas de `scripts/ask.py` informan la fecha de corte del corpus, pero el informe del grafo todavía no la muestra: su descargo habla de "la fecha de corte indicada" sin escribirla.
 - **Citas:** el sistema verifica que cada id citado se haya recuperado, pero no que el artículo respalde semánticamente la afirmación. Eso lo revisa una persona.
+- **Sin autenticación:** la API no tiene login ni límite de uso, y Redis no tiene contraseña. Está pensada para correr en tu máquina: el compose publica la API solo en `127.0.0.1` y no publica Redis. Para exponerla hay que poner autenticación y límite de tasa delante.
 - **Modelos gratuitos:** los planes gratuitos tienen límites de cuota y sus términos de uso de datos varían; no cargues contratos reales sin revisarlos.
 - **Ajuste de alquiler:** el módulo solo hace la matemática; qué índice y qué periodicidad corresponden lo deciden el contrato y la normativa, no el código.

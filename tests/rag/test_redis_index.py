@@ -1,6 +1,6 @@
 """Integration tests for the Redis index. They need a real Redis 8 and skip themselves without one.
 
-Start one with:  docker run -d --name tenant-redis -p 6379:6379 redis:8
+Start one with:  docker run -d --name tenant-redis -p 127.0.0.1:6379:6379 redis:8
 """
 
 import asyncio

@@ -1,6 +1,6 @@
 """A paused run survives a restart because its state lives in Redis, not in process memory.
 
-Integration test: needs Redis 8 (docker run -d --name tenant-redis -p 6379:6379 redis:8) and
+Integration test: needs Redis 8 (docker run -d --name tenant-redis -p 127.0.0.1:6379:6379 redis:8) and
 skips itself without one.
 """
 

@@ -25,7 +25,8 @@ services:
       REDIS_URL: redis://redis:6379
       OUTBOX_DIR: /app/outbox
     ports:
-      - "${API_PORT:-8765}:8000"
+      # Loopback only: the API has no authentication, so it must not be reachable from the LAN.
+      - "127.0.0.1:${API_PORT:-8765}:8000"
     volumes:
       - ./outbox:/app/outbox
     depends_on:
