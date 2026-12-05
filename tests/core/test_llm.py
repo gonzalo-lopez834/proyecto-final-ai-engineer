@@ -204,3 +204,33 @@ async def test_structured_output_works_without_any_fallback() -> None:
     assert await LLMStack(fake(Verdict(ok=True))).structured(Verdict).ainvoke("x") == Verdict(
         ok=True
     )
+
+
+# --- Plain chat with fallback -----------------------------------------------------------------
+
+
+class FailingChat(GenericFakeChatModel):
+    def _generate(self, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("provider down")
+
+    async def _agenerate(self, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("provider down")
+
+
+def replying(text: str) -> GenericFakeChatModel:
+    return GenericFakeChatModel(messages=iter([AIMessage(content=text)]))
+
+
+async def test_chat_without_fallbacks_is_the_primary_model_itself() -> None:
+    primary = replying("hola")
+
+    assert LLMStack(primary).chat() is primary
+
+
+async def test_chat_falls_back_to_the_next_model_when_the_primary_fails() -> None:
+    failing = FailingChat(messages=iter([]))
+    stack = LLMStack(failing, (FailingChat(messages=iter([])), replying("desde el respaldo")))
+
+    reply = await stack.chat().ainvoke("hola")
+
+    assert reply.content == "desde el respaldo"

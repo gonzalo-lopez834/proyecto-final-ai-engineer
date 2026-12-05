@@ -37,6 +37,12 @@ class LLMStack:
             return []
         return [ModelFallbackMiddleware(*self.fallbacks)]
 
+    def chat(self) -> Runnable[LanguageModelInput, Any]:
+        """The primary model, falling back in order on failure (for plain, non-agent calls)."""
+        if not self.fallbacks:
+            return self.primary
+        return self.primary.with_fallbacks(list(self.fallbacks))
+
     def structured(self, schema: type[BaseModel]) -> Runnable[LanguageModelInput, Any]:
         """A runnable that returns `schema` instances, trying each provider in order.
 
