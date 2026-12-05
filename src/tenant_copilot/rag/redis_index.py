@@ -5,7 +5,9 @@ with Spanish stemming) and its embedding (for cosine-distance vector search). Ev
 the async client, so no call blocks the event loop.
 """
 
+import asyncio
 import struct
+import time
 from collections.abc import Sequence
 from datetime import date
 
@@ -20,6 +22,8 @@ from tenant_copilot.rag.corpus import LegalChunk
 from tenant_copilot.rag.text_query import build_text_query
 
 LANGUAGE = "spanish"  # stemming: "alquileres" matches "alquiler"
+SEARCHABLE_TIMEOUT_SECONDS = 5.0
+SEARCHABLE_POLL_SECONDS = 0.01
 
 _STORED_FIELDS = (
     "chunk_id",
@@ -115,10 +119,32 @@ class RedisChunkIndex:
             if len(vector) != self._dimensions:
                 raise ValueError(f"vectors must have {self._dimensions} dimensions")
 
+        if not chunks:
+            return
         async with self._redis.pipeline(transaction=False) as pipe:
             for chunk, vector in zip(chunks, vectors, strict=True):
                 pipe.hset(f"{self._prefix}{chunk.id}", mapping=_to_hash(chunk, vector))
             await pipe.execute()
+        await self._wait_until_searchable(probe=vectors[0], at_least=len(chunks))
+
+    async def _wait_until_searchable(self, probe: Sequence[float], at_least: int) -> None:
+        """Return only once the written documents can be found (read-your-writes).
+
+        Redis 8 indexes in background worker threads, so a document can be stored but invisible
+        to search for a few milliseconds. Without this, "ingestion finished" would be true
+        while the index is still catching up, and the first questions could miss articles.
+        """
+        deadline = time.monotonic() + SEARCHABLE_TIMEOUT_SECONDS
+        while True:
+            expected = max(await self.count(), at_least)
+            if len(await self._nearest(probe, expected)) >= expected:
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"index '{self._name}' did not become searchable within "
+                    f"{SEARCHABLE_TIMEOUT_SECONDS:.0f}s"
+                )
+            await asyncio.sleep(SEARCHABLE_POLL_SECONDS)
 
     # --- Searching ----------------------------------------------------------------------------
 
@@ -126,6 +152,9 @@ class RedisChunkIndex:
         """The k nearest chunks by cosine distance, best first."""
         if len(vector) != self._dimensions:
             raise ValueError(f"the query vector must have {self._dimensions} dimensions")
+        return await self._nearest(vector, k)
+
+    async def _nearest(self, vector: Sequence[float], k: int) -> list[LegalChunk]:
         query = (
             Query(f"*=>[KNN {k} @embedding $vec AS distance]")
             .sort_by("distance")

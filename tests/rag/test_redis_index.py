@@ -92,6 +92,19 @@ async def test_upserting_the_same_chunks_again_does_not_duplicate(filled: RedisC
     assert await filled.count() == 4
 
 
+async def test_documents_are_searchable_as_soon_as_upsert_returns(index: RedisChunkIndex) -> None:
+    # Redis 8 indexes in background worker threads, so a fresh write can be invisible for a few
+    # milliseconds. Many rounds because the gap is rare: upsert must close it, not hope.
+    for round_number in range(100):
+        await index.reset()
+        await index.create()
+        await index.upsert(CHUNKS, VECTORS)
+
+        hits = await index.vector_search([1.0, 0.0, 0.0, 0.0], k=50)
+
+        assert len(hits) == 4, f"only {len(hits)} of 4 documents searchable (round {round_number})"
+
+
 async def test_create_can_be_called_twice(index: RedisChunkIndex) -> None:
     await index.create()
 
