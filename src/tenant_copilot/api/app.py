@@ -40,7 +40,10 @@ def create_app(
         async with open_runtime(settings) as runtime:
             app.state.store = runtime.store
             app.state.runner = JobRunner(
-                runtime.graph, runtime.store, recursion_limit=settings.recursion_limit
+                runtime.graph,
+                runtime.store,
+                recursion_limit=settings.recursion_limit,
+                tracer=runtime.tracer,
             )
             yield
 

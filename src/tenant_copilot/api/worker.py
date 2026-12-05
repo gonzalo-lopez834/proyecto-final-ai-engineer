@@ -8,9 +8,11 @@ instead of waiting forever.
 import logging
 from typing import Any
 
+from langchain_core.tracers.langchain import LangChainTracer
 from langgraph.types import Command
 
 from tenant_copilot.graph.builder import initial_state
+from tenant_copilot.observability.tracing import run_config
 from tenant_copilot.persistence.jobs import JobStatus, JobStore
 
 logger = logging.getLogger(__name__)
@@ -25,14 +27,26 @@ class InvalidJobState(Exception):
 class JobRunner:
     """Runs and resumes jobs on a compiled graph. Every failure ends up stored, never raised."""
 
-    def __init__(self, graph: Any, store: JobStore, *, recursion_limit: int) -> None:
+    def __init__(
+        self,
+        graph: Any,
+        store: JobStore,
+        *,
+        recursion_limit: int,
+        tracer: LangChainTracer | None = None,
+    ) -> None:
         self._graph = graph
         self._store = store
         self._recursion_limit = recursion_limit
+        self._tracer = tracer
 
     def _config(self, job_id: str) -> dict[str, Any]:
         # The LangGraph thread id is the job id: it ties the checkpoints to the job.
-        return {"configurable": {"thread_id": job_id}, "recursion_limit": self._recursion_limit}
+        return {
+            "configurable": {"thread_id": job_id},
+            "recursion_limit": self._recursion_limit,
+            **run_config(job_id, self._tracer),
+        }
 
     async def run(self, job_id: str, task: str, contract_text: str = "") -> None:
         """Run a new task from the start. Never raises: failures are stored as FAILED."""

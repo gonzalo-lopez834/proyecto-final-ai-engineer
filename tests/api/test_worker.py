@@ -184,3 +184,28 @@ async def test_a_second_resume_of_the_same_job_is_refused(store: JobStore) -> No
     with pytest.raises(InvalidJobState, match="already"):
         await job_runner.resume(job_id, True)
     assert len(graph.calls) == 1
+
+
+async def test_every_run_is_tagged_with_its_job_id_for_tracing(store: JobStore) -> None:
+    job_id = await store.create("t")
+    graph = FakeGraph(result={"final_answer": "x"})
+
+    await runner(graph, store).run(job_id, "t")
+
+    ((_, config),) = graph.calls
+    assert config["metadata"] == {"job_id": job_id}
+    assert config["run_name"] == "tenant-copilot-job"
+    assert "callbacks" not in config  # tracing is off unless a tracer is configured
+
+
+async def test_the_tracer_is_attached_to_runs_and_resumes(store: JobStore) -> None:
+    marker = object()
+    graph = FakeGraph(result={"final_answer": "x"})
+    job_runner = JobRunner(graph, store, recursion_limit=30, tracer=marker)  # type: ignore[arg-type]
+    job_id = await store.create("t")
+    await job_runner.run(job_id, "t")
+    await store.update(job_id, status=JobStatus.WAITING_APPROVAL)
+
+    await job_runner.resume(job_id, True)
+
+    assert [config["callbacks"] for _, config in graph.calls] == [[marker], [marker]]
