@@ -217,3 +217,29 @@ async def test_a_critical_task_pauses_after_the_synthesis_and_publishes_on_appro
 
     assert (tmp_path / "job-9.md").read_text(encoding="utf-8") == done["final_answer"]
     assert done["published_path"] == str(tmp_path / "job-9.md")
+
+
+def llm_answering(final_text: str) -> ScriptedLLM:
+    return ScriptedLLM(
+        messages=iter([*researcher_turn(), *analyst_turn(), AIMessage(content=final_text)]),
+        decisions=[decision("researcher", "find"), decision("analyst", "analyze"), decision("FINISH")],
+    )
+
+
+async def test_a_citation_of_a_retrieved_article_is_accepted() -> None:
+    state = await run(llm_answering("El plazo es de dos años [ccyc_locacion:1198]."))
+
+    assert state["source_ids"] == ["ccyc_locacion:1198"]
+    assert state["unverified_citations"] == []
+    assert "no figuran" not in state["final_answer"]
+
+
+async def test_a_citation_of_an_article_never_retrieved_is_flagged_in_the_answer() -> None:
+    state = await run(
+        llm_answering("Plazo [ccyc_locacion:1198] y una multa [ley_inventada:999].")
+    )
+
+    assert state["unverified_citations"] == ["ley_inventada:999"]
+    assert "no figuran" in state["final_answer"]
+    assert "ley_inventada:999" in state["final_answer"]
+    assert state["final_answer"].endswith(DISCLAIMER)

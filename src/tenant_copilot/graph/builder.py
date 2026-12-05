@@ -67,6 +67,7 @@ def initial_state(task: str, contract_text: str = "") -> dict[str, Any]:
         "messages": [HumanMessage(content=task)],
         "contributions": [],
         "visits": {},
+        "source_ids": [],
         "step_count": 0,
         "task_completed": False,
         "final_answer": "",

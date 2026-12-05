@@ -8,6 +8,7 @@ from langchain_core.runnables import Runnable, RunnableConfig
 
 from tenant_copilot.agents.common import clip
 from tenant_copilot.domain.models import DISCLAIMER
+from tenant_copilot.graph.citations import citation_warning, cited_ids, unverified_ids
 from tenant_copilot.graph.routing import Limits, SupervisorDecision, apply_guardrails
 from tenant_copilot.graph.state import NextNode, OrchestratorState
 
@@ -118,10 +119,15 @@ def make_synthesizer_node(chat: Runnable[Any, Any]) -> Node:
         reply = await chat.ainvoke(
             [SystemMessage(content=SYNTHESIZER_PROMPT), HumanMessage(content=user_prompt)], config
         )
-        # The disclaimer is appended by code, so no LLM can omit or reword it.
-        answer = f"{reply.text.strip()}\n\n{DISCLAIMER}"
+        text = reply.text.strip()
+        # Code, not the LLM, checks that every cited article was really retrieved, and appends
+        # the disclaimer so no model can omit or reword it.
+        unverified = unverified_ids(cited_ids(text), known=set(state.get("source_ids", [])))
+        notes = [note for note in (citation_warning(unverified), DISCLAIMER) if note]
+        answer = "\n\n".join([text, *notes])
         return {
             "final_answer": answer,
+            "unverified_citations": unverified,
             "task_completed": True,
             "messages": [AIMessage(content=answer, name="synthesizer")],
         }

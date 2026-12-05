@@ -3,12 +3,14 @@
 from typing import Any
 
 from langchain.agents import create_agent
+from langchain_core.messages import BaseMessage, ToolMessage
+from pydantic import ValidationError
 
 from tenant_copilot.agents.common import SpecialistNode, clip, make_specialist_node
 from tenant_copilot.core.llm import LLMStack
 from tenant_copilot.graph.state import OrchestratorState, latest_contribution
 from tenant_copilot.rag.qa import Retriever
-from tenant_copilot.tools.legal_search import make_legal_search_tool
+from tenant_copilot.tools.legal_search import LegalSearchOutput, make_legal_search_tool
 
 RESEARCH_PROMPT = """You are the Research Specialist of a team that reviews Argentine housing \
 rental contracts against current regulation.
@@ -36,6 +38,20 @@ def researcher_context(state: OrchestratorState) -> str:
     return f"Your previous findings (improve them, do not repeat them):\n{clip(previous['output'])}"
 
 
+def search_hit_ids(messages: list[BaseMessage]) -> list[str]:
+    """Ids of the articles the search tool actually returned during this agent run."""
+    ids: list[str] = []
+    for message in messages:
+        if not isinstance(message, ToolMessage) or message.name != "search_legal_corpus":
+            continue
+        try:
+            output = LegalSearchOutput.model_validate_json(message.text)
+        except ValidationError:
+            continue
+        ids.extend(hit.id for hit in output.hits)
+    return list(dict.fromkeys(ids))
+
+
 def build_research_agent(stack: LLMStack, retriever: Retriever) -> Any:
     """Create the ReAct research agent with its bounded toolset."""
     return create_agent(
@@ -50,5 +66,8 @@ def build_research_agent(stack: LLMStack, retriever: Retriever) -> Any:
 def build_research_node(stack: LLMStack, retriever: Retriever) -> SpecialistNode:
     """Return the `researcher` graph node."""
     return make_specialist_node(
-        "researcher", build_research_agent(stack, retriever), researcher_context
+        "researcher",
+        build_research_agent(stack, retriever),
+        researcher_context,
+        collect_sources=search_hit_ids,
     )
