@@ -1,0 +1,31 @@
+# Secrets: never commit real keys
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime output
+outbox/
+logs/
+
+# Third-party material that must not be redistributed (e.g. scanned camera/legal PDFs)
+*.pdf
+data/raw/
+
+# Editor / tooling
+.vscode/
+.idea/
+.atl/
+.codegraph/
+.DS_Store

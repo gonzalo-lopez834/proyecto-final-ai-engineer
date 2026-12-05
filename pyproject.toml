@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tenant-copilot"
+version = "0.1.0"
+description = "AI assistant that reviews rental contracts against Argentine regulation: RAG + multi-agent supervisor + API + tracing."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # API
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.54.0",
+    "httpx==0.28.1",
+    # State and persistence (job state + LangGraph checkpoints)
+    "redis==8.1.0",
+    "langgraph-checkpoint-redis==0.6.0",
+    # Multi-agent graph
+    "langgraph==1.2.23",
+    "langchain==1.5.2",
+    "langchain-core==1.8.3",
+    "langchain-google-genai==4.5.1",
+    # Contracts and typed configuration
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    # Observability
+    "langsmith==0.15.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "fakeredis==2.40.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

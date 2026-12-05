@@ -1,0 +1,97 @@
+"""Settings must come from the environment, fail fast, and never leak secrets."""
+
+from collections.abc import Iterator
+
+import pytest
+from pydantic import ValidationError
+
+from tenant_copilot.core.config import Settings, get_settings
+
+REQUIRED = {
+    "GOOGLE_API_KEY": "test-google-key",
+    "MODEL_NAME": "test-model",
+    "EMBEDDING_MODEL": "test-embedding-model",
+    "LANGSMITH_TRACING": "false",
+}
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Start every test with none of the project variables set, and leave no cached settings."""
+    for name in (*REQUIRED, "REDIS_URL", "LANGSMITH_API_KEY", "LANGSMITH_PROJECT"):
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def load(monkeypatch: pytest.MonkeyPatch, **overrides: str) -> Settings:
+    for name, value in {**REQUIRED, **overrides}.items():
+        monkeypatch.setenv(name, value)
+    # _env_file=None: tests must never depend on a developer's real .env
+    return Settings(_env_file=None)
+
+
+def test_reads_values_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch)
+
+    assert settings.model_name == "test-model"
+    assert settings.embedding_model == "test-embedding-model"
+    assert settings.google_api_key.get_secret_value() == "test-google-key"
+
+
+def test_model_name_has_no_hardcoded_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED.items():
+        if name != "MODEL_NAME":
+            monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match="model_name"):
+        Settings(_env_file=None)
+
+
+def test_missing_google_key_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED.items():
+        if name != "GOOGLE_API_KEY":
+            monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match="google_api_key"):
+        Settings(_env_file=None)
+
+
+def test_secrets_are_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch, LANGSMITH_TRACING="true", LANGSMITH_API_KEY="ls-secret-value")
+
+    text = repr(settings) + str(settings) + settings.model_dump_json()
+    assert "test-google-key" not in text
+    assert "ls-secret-value" not in text
+
+
+def test_redis_url_defaults_to_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch)
+
+    assert str(settings.redis_url).startswith("redis://localhost:6379")
+
+
+def test_rejects_a_non_redis_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="redis_url"):
+        load(monkeypatch, REDIS_URL="http://not-redis:6379")
+
+
+def test_tracing_enabled_requires_langsmith_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="LANGSMITH_API_KEY"):
+        load(monkeypatch, LANGSMITH_TRACING="true")
+
+
+def test_tracing_disabled_needs_no_langsmith_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch, LANGSMITH_TRACING="false")
+
+    assert settings.langsmith_tracing is False
+    assert settings.langsmith_api_key is None
+
+
+def test_settings_are_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(Settings, "model_config", {**Settings.model_config, "env_file": None})
+
+    assert get_settings() is get_settings()
