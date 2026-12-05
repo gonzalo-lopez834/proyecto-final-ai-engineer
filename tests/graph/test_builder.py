@@ -16,6 +16,7 @@ from tenant_copilot.core.llm import LLMStack
 from tenant_copilot.domain.models import DISCLAIMER, LegalStatus
 from tenant_copilot.graph.builder import build_graph, initial_state
 from tenant_copilot.graph.routing import Limits, SupervisorDecision
+from tenant_copilot.graph.supervisor import OUT_OF_SCOPE_ANSWER
 from tenant_copilot.rag.corpus import LegalChunk
 from tenant_copilot.rag.retrieval import RetrievedChunk
 
@@ -243,3 +244,36 @@ async def test_a_citation_of_an_article_never_retrieved_is_flagged_in_the_answer
     assert "no figuran" in state["final_answer"]
     assert "ley_inventada:999" in state["final_answer"]
     assert state["final_answer"].endswith(DISCLAIMER)
+
+
+def refusing_llm() -> ScriptedLLM:
+    # No chat replies are scripted: if any specialist or the synthesizer called the model,
+    # the iterator would be exhausted and the run would fail.
+    return ScriptedLLM(
+        messages=iter([]),
+        decisions=[
+            SupervisorDecision(reasoning="not about rentals", next="FINISH", in_scope=False)
+        ],
+    )
+
+
+async def test_an_out_of_scope_task_is_refused_without_calling_any_specialist() -> None:
+    llm = refusing_llm()
+    order: list[str] = []
+    async for event in make_graph(llm).astream(
+        initial_state("¿Cuál es la capital de Francia?"), config=CONFIG
+    ):
+        order.extend(event.keys())
+
+    assert order == ["supervisor", "synthesizer", "gate"]
+
+
+async def test_the_refusal_is_deterministic_and_carries_the_disclaimer() -> None:
+    state = await make_graph(refusing_llm()).ainvoke(
+        initial_state("¿Cuál es la capital de Francia?"), config=CONFIG
+    )
+
+    assert state["out_of_scope"] is True
+    assert state["task_completed"] is True
+    assert state["final_answer"] == f"{OUT_OF_SCOPE_ANSWER}\n\n{DISCLAIMER}"
+    assert state["source_ids"] == []

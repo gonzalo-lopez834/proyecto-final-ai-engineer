@@ -123,3 +123,35 @@ def test_latest_contribution_returns_the_most_recent_of_that_agent() -> None:
 
     assert latest_contribution(state, "researcher")["output"] == "second"  # type: ignore[arg-type]
     assert latest_contribution({"contributions": []}, "analyst") is None  # type: ignore[arg-type]
+
+
+def out_of_scope(*, step: int = 0, contributed: set[str] | None = None):
+    decision_ = SupervisorDecision(
+        reasoning="r", next="FINISH", instructions="", in_scope=False
+    )
+    return apply_guardrails(
+        decision_, step_count=step, visits={}, contributed=contributed or set(), limits=LIMITS
+    )
+
+
+def test_tasks_are_in_scope_by_default() -> None:
+    assert decide("researcher").in_scope is True
+
+
+def test_an_out_of_scope_first_decision_goes_straight_to_the_synthesizer() -> None:
+    routing = out_of_scope()
+
+    assert routing.next_agent == "synthesizer"
+    assert routing.out_of_scope is True
+    assert "out of scope" in routing.note
+
+
+def test_the_scope_flag_is_ignored_once_work_has_started() -> None:
+    routing = out_of_scope(step=1, contributed={"researcher"})
+
+    assert routing.out_of_scope is False
+    assert routing.next_agent == "analyst"  # the normal guardrails apply
+
+
+def test_a_normal_decision_is_not_marked_out_of_scope() -> None:
+    assert route("researcher").out_of_scope is False

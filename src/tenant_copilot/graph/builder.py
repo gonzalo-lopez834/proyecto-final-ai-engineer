@@ -69,6 +69,7 @@ def initial_state(task: str, contract_text: str = "") -> dict[str, Any]:
         "visits": {},
         "source_ids": [],
         "step_count": 0,
+        "out_of_scope": False,
         "task_completed": False,
         "final_answer": "",
     }

@@ -42,6 +42,7 @@ class OrchestratorState(MessagesState):
     step_count: int  # supervisor decisions taken so far (stop condition)
     visits: Annotated[dict[str, int], merge_visits]  # activations per specialist
     source_ids: Annotated[list[str], operator.add]  # article ids the search tool returned
+    out_of_scope: bool  # the supervisor judged the task unrelated to housing rentals
     task_completed: bool  # set by the synthesizer
     final_answer: str  # final synthesized answer
     unverified_citations: list[str]  # cited ids that no search returned

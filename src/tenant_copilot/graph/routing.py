@@ -23,6 +23,13 @@ class SupervisorDecision(BaseModel):
         default="",
         description="Self-contained instruction for the chosen specialist. Empty on FINISH.",
     )
+    in_scope: bool = Field(
+        default=True,
+        description=(
+            "False only when the task has nothing to do with Argentine housing rentals or "
+            "rental law (for example general trivia). Judge it on the first decision."
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -46,6 +53,7 @@ class Routing:
     next_agent: NextNode
     instructions: str
     note: str = ""
+    out_of_scope: bool = False
 
 
 def apply_guardrails(
@@ -58,11 +66,16 @@ def apply_guardrails(
 ) -> Routing:
     """Enforce the stop conditions the LLM cannot be trusted to respect.
 
+    - Scope: an out-of-scope verdict is honoured only on the first decision (nothing researched
+      yet) and ends the run with a refusal; later in the run it is ignored.
     - Step budget: once `max_steps` decisions were taken, go straight to synthesis.
     - Both domains required: FINISH is rejected until researcher AND analyst contributed.
     - Dependency: the analyst never runs before the researcher produced something.
     - Refinement cap: a specialist is activated at most `max_visits_per_agent` times.
     """
+    if not decision.in_scope and step_count == 0 and not contributed:
+        return Routing("synthesizer", "", "task out of scope", out_of_scope=True)
+
     if step_count >= limits.max_steps:
         return Routing("synthesizer", "", f"step budget of {limits.max_steps} exhausted")
 
