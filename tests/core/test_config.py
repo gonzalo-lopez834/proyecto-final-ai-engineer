@@ -25,6 +25,7 @@ OPTIONAL = (
     "OPENROUTER_MODEL_NAME",
     "LLM_MAX_RETRIES",
     "LLM_TIMEOUT_SECONDS",
+    "EMBEDDING_DIMENSIONS",
 )
 
 
@@ -145,6 +146,14 @@ def test_llm_limits_reject_invalid_values(monkeypatch: pytest.MonkeyPatch) -> No
         load(monkeypatch, LLM_MAX_RETRIES="-1")
     with pytest.raises(ValidationError, match="llm_timeout_seconds"):
         load(monkeypatch, LLM_TIMEOUT_SECONDS="0")
+
+
+def test_embedding_dimensions_default_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch).embedding_dimensions == 1536
+    assert load(monkeypatch, EMBEDDING_DIMENSIONS="768").embedding_dimensions == 768
+
+    with pytest.raises(ValidationError, match="embedding_dimensions"):
+        load(monkeypatch, EMBEDDING_DIMENSIONS="0")
 
 
 def test_settings_are_cached(monkeypatch: pytest.MonkeyPatch) -> None:

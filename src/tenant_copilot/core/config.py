@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     google_api_key: SecretStr
     model_name: str
     embedding_model: str
+    # Size of the stored vectors. The Redis index is created with this size, so changing it
+    # means re-indexing. 1536 is a size recommended for gemini-embedding-001.
+    embedding_dimensions: int = Field(default=1536, gt=0)
 
     # Fallback LLMs, tried in order when the primary fails: Mistral, then OpenRouter.
     # A fallback is enabled by setting its API key, and then it needs its model name too.
