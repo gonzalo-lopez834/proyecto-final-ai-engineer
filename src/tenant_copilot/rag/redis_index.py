@@ -24,6 +24,7 @@ from tenant_copilot.rag.text_query import build_text_query
 LANGUAGE = "spanish"  # stemming: "alquileres" matches "alquiler"
 SEARCHABLE_TIMEOUT_SECONDS = 5.0
 SEARCHABLE_POLL_SECONDS = 0.01
+SEARCHABLE_STABLE_POLLS = 3  # consecutive complete reads required before trusting the index
 
 _STORED_FIELDS = (
     "chunk_id",
@@ -135,9 +136,15 @@ class RedisChunkIndex:
         while the index is still catching up, and the first questions could miss articles.
         """
         deadline = time.monotonic() + SEARCHABLE_TIMEOUT_SECONDS
+        streak = 0
         while True:
             expected = max(await self.count(), at_least)
-            if len(await self._nearest(probe, expected)) >= expected:
+            # One complete read is not enough: while background workers are still indexing, a
+            # later query can see fewer documents than an earlier one. Measured against Redis 8:
+            # a single successful probe was followed by an incomplete read in 5 of 60 rounds;
+            # three consecutive successful probes, in 0 of 60.
+            streak = streak + 1 if len(await self._nearest(probe, expected)) >= expected else 0
+            if streak >= SEARCHABLE_STABLE_POLLS:
                 return
             if time.monotonic() >= deadline:
                 raise RuntimeError(
