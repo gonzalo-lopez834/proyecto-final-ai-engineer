@@ -41,6 +41,49 @@ class SpyEmbeddings(Embeddings):
         return [float(len(text)), 1.0]
 
 
+class RateLimited(Exception):
+    """Looks like the provider's quota error: status 429 plus a suggested wait."""
+
+
+RATE_LIMIT_MESSAGE = "429 RESOURCE_EXHAUSTED. Quota exceeded. Please retry in 2.5s."
+
+
+class FlakyEmbeddings(Embeddings):
+    """Fails with the given errors first (in order), then answers normally."""
+
+    def __init__(self, errors: list[Exception]) -> None:
+        self.errors = list(errors)
+        self.calls = 0
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        raise AssertionError("the synchronous path must never be used")
+
+    def embed_query(self, text: str) -> list[float]:
+        raise AssertionError("the synchronous path must never be used")
+
+    async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return [[float(len(text)), 0.0] for text in texts]
+
+    async def aembed_query(self, text: str) -> list[float]:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return [float(len(text)), 1.0]
+
+
+class SleepRecorder:
+    """Stands in for asyncio.sleep so tests neither wait nor depend on real time."""
+
+    def __init__(self) -> None:
+        self.waits: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.waits.append(seconds)
+
+
 def make_chunk(**overrides: Any) -> LegalChunk:
     data: dict[str, Any] = {
         "id": "ccyc_locacion:1198",
@@ -116,6 +159,75 @@ async def test_a_query_is_embedded_on_its_own() -> None:
 def test_batch_size_must_be_positive(size: int) -> None:
     with pytest.raises(ValueError, match="batch_size"):
         BatchedEmbedder(SpyEmbeddings(), batch_size=size)
+
+
+# --- Rate limits (free tiers count every text of a batch as a request) ------------------------
+
+
+async def test_a_rate_limited_batch_waits_for_the_suggested_time_and_retries() -> None:
+    flaky = FlakyEmbeddings([RateLimited(RATE_LIMIT_MESSAGE)])
+    sleeper = SleepRecorder()
+
+    vectors = await BatchedEmbedder(flaky, sleep=sleeper).embed_documents(["a", "bb"])
+
+    assert vectors == [[1.0, 0.0], [2.0, 0.0]]
+    assert len(sleeper.waits) == 1
+    assert sleeper.waits[0] >= 2.5  # never retries earlier than the provider asked
+
+
+async def test_a_rate_limited_query_is_retried_too() -> None:
+    flaky = FlakyEmbeddings([RateLimited(RATE_LIMIT_MESSAGE)])
+    sleeper = SleepRecorder()
+
+    vector = await BatchedEmbedder(flaky, sleep=sleeper).embed_query("hola")
+
+    assert vector == [4.0, 1.0]
+    assert flaky.calls == 2
+
+
+async def test_without_a_suggested_time_a_default_wait_is_used() -> None:
+    flaky = FlakyEmbeddings([RateLimited("429 RESOURCE_EXHAUSTED")])
+    sleeper = SleepRecorder()
+
+    await BatchedEmbedder(flaky, sleep=sleeper, default_wait=7.0).embed_query("x")
+
+    assert sleeper.waits == [7.0]
+
+
+async def test_an_absurdly_long_suggested_wait_is_capped() -> None:
+    flaky = FlakyEmbeddings([RateLimited("429 RESOURCE_EXHAUSTED. Please retry in 900s.")])
+    sleeper = SleepRecorder()
+
+    await BatchedEmbedder(flaky, sleep=sleeper, max_wait=30.0).embed_query("x")
+
+    assert sleeper.waits == [30.0]
+
+
+async def test_errors_that_are_not_rate_limits_are_not_retried() -> None:
+    flaky = FlakyEmbeddings([RuntimeError("invalid API key")])
+    sleeper = SleepRecorder()
+
+    with pytest.raises(RuntimeError, match="invalid API key"):
+        await BatchedEmbedder(flaky, sleep=sleeper).embed_documents(["a"])
+
+    assert sleeper.waits == []
+    assert flaky.calls == 1
+
+
+async def test_it_gives_up_after_max_retries_and_raises_the_last_error() -> None:
+    flaky = FlakyEmbeddings([RateLimited(RATE_LIMIT_MESSAGE) for _ in range(10)])
+    sleeper = SleepRecorder()
+
+    with pytest.raises(RateLimited):
+        await BatchedEmbedder(flaky, sleep=sleeper, max_retries=2).embed_query("x")
+
+    assert flaky.calls == 3  # the first try plus 2 retries
+    assert len(sleeper.waits) == 2
+
+
+def test_retry_settings_must_make_sense() -> None:
+    with pytest.raises(ValueError, match="max_retries"):
+        BatchedEmbedder(SpyEmbeddings(), max_retries=-1)
 
 
 # --- Embedding chunks and building from settings ----------------------------------------------
