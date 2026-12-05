@@ -24,7 +24,11 @@ from tenant_copilot.rag.text_query import build_text_query
 LANGUAGE = "spanish"  # stemming: "alquileres" matches "alquiler"
 SEARCHABLE_TIMEOUT_SECONDS = 5.0
 SEARCHABLE_POLL_SECONDS = 0.01
-SEARCHABLE_STABLE_POLLS = 3  # consecutive complete reads required before trusting the index
+# Reads must stay complete for this long before the index is trusted. Measured against Redis 8
+# (500 write rounds): 39% of them showed an incomplete read after the write, the last one up to
+# 62 ms later and none after 100 ms. A fixed number of polls is not enough because the polling
+# interval varies by platform (about 15 ms per sleep on Windows); a time window is.
+SEARCHABLE_SETTLE_SECONDS = 0.15
 
 _STORED_FIELDS = (
     "chunk_id",
@@ -136,16 +140,18 @@ class RedisChunkIndex:
         while the index is still catching up, and the first questions could miss articles.
         """
         deadline = time.monotonic() + SEARCHABLE_TIMEOUT_SECONDS
-        streak = 0
+        complete_since: float | None = None
         while True:
             expected = max(await self.count(), at_least)
-            # One complete read is not enough: while background workers are still indexing, a
-            # later query can see fewer documents than an earlier one. Measured against Redis 8:
-            # a single successful probe was followed by an incomplete read in 5 of 60 rounds;
-            # three consecutive successful probes, in 0 of 60.
-            streak = streak + 1 if len(await self._nearest(probe, expected)) >= expected else 0
-            if streak >= SEARCHABLE_STABLE_POLLS:
-                return
+            now = time.monotonic()
+            if len(await self._nearest(probe, expected)) >= expected:
+                # One complete read is not enough: while background workers are still indexing,
+                # a later query can see fewer documents than an earlier one.
+                complete_since = complete_since if complete_since is not None else now
+                if now - complete_since >= SEARCHABLE_SETTLE_SECONDS:
+                    return
+            else:
+                complete_since = None
             if time.monotonic() >= deadline:
                 raise RuntimeError(
                     f"index '{self._name}' did not become searchable within "

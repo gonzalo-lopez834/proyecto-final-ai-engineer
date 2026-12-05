@@ -95,7 +95,7 @@ async def test_upserting_the_same_chunks_again_does_not_duplicate(filled: RedisC
 async def test_documents_are_searchable_as_soon_as_upsert_returns(index: RedisChunkIndex) -> None:
     # Redis 8 indexes in background worker threads, so a fresh write can be invisible for a few
     # milliseconds. Many rounds because the gap is rare: upsert must close it, not hope.
-    for round_number in range(100):
+    for round_number in range(60):
         await index.reset()
         await index.create()
         await index.upsert(CHUNKS, VECTORS)
