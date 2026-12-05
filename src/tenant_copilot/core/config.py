@@ -23,10 +23,21 @@ class Settings(BaseSettings):
         extra="ignore",  # the .env may hold variables used by other components
     )
 
-    # LLM (Google Gemini). Model names are required: no default is baked into the code.
+    # Primary LLM (Google Gemini). Model names are required: no default is baked into the code.
     google_api_key: SecretStr
     model_name: str
     embedding_model: str
+
+    # Fallback LLMs, tried in order when the primary fails: Mistral, then OpenRouter.
+    # A fallback is enabled by setting its API key, and then it needs its model name too.
+    mistral_api_key: SecretStr | None = None
+    mistral_model_name: str | None = None
+    openrouter_api_key: SecretStr | None = None
+    openrouter_model_name: str | None = None
+
+    # Provider SDKs retry 2-6 times by default, which delays the switch to the next fallback.
+    llm_max_retries: int = Field(default=1, ge=0)
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
 
     # State and persistence
     redis_url: RedisDsn = Field(default=RedisDsn("redis://localhost:6379"))
@@ -35,6 +46,14 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "tenant-copilot"
+
+    @model_validator(mode="after")
+    def _require_model_name_for_each_enabled_fallback(self) -> Self:
+        if self.mistral_api_key is not None and not self.mistral_model_name:
+            raise ValueError("MISTRAL_MODEL_NAME is required when MISTRAL_API_KEY is set")
+        if self.openrouter_api_key is not None and not self.openrouter_model_name:
+            raise ValueError("OPENROUTER_MODEL_NAME is required when OPENROUTER_API_KEY is set")
+        return self
 
     @model_validator(mode="after")
     def _require_langsmith_key_when_tracing(self) -> Self:

@@ -15,10 +15,23 @@ REQUIRED = {
 }
 
 
+OPTIONAL = (
+    "REDIS_URL",
+    "LANGSMITH_API_KEY",
+    "LANGSMITH_PROJECT",
+    "MISTRAL_API_KEY",
+    "MISTRAL_MODEL_NAME",
+    "OPENROUTER_API_KEY",
+    "OPENROUTER_MODEL_NAME",
+    "LLM_MAX_RETRIES",
+    "LLM_TIMEOUT_SECONDS",
+)
+
+
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Start every test with none of the project variables set, and leave no cached settings."""
-    for name in (*REQUIRED, "REDIS_URL", "LANGSMITH_API_KEY", "LANGSMITH_PROJECT"):
+    for name in (*REQUIRED, *OPTIONAL):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
     yield
@@ -87,6 +100,51 @@ def test_tracing_disabled_needs_no_langsmith_key(monkeypatch: pytest.MonkeyPatch
 
     assert settings.langsmith_tracing is False
     assert settings.langsmith_api_key is None
+
+
+def test_fallback_providers_are_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch)
+
+    assert settings.mistral_api_key is None
+    assert settings.openrouter_api_key is None
+
+
+def test_mistral_key_requires_a_model_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="MISTRAL_MODEL_NAME"):
+        load(monkeypatch, MISTRAL_API_KEY="mistral-secret")
+
+
+def test_openrouter_key_requires_a_model_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="OPENROUTER_MODEL_NAME"):
+        load(monkeypatch, OPENROUTER_API_KEY="openrouter-secret")
+
+
+def test_fallback_secrets_are_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(
+        monkeypatch,
+        MISTRAL_API_KEY="mistral-secret",
+        MISTRAL_MODEL_NAME="m",
+        OPENROUTER_API_KEY="openrouter-secret",
+        OPENROUTER_MODEL_NAME="o",
+    )
+
+    text = repr(settings) + str(settings) + settings.model_dump_json()
+    assert "mistral-secret" not in text
+    assert "openrouter-secret" not in text
+
+
+def test_llm_retries_are_small_by_default_so_fallbacks_kick_in_fast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert load(monkeypatch).llm_max_retries == 1
+    assert load(monkeypatch, LLM_MAX_RETRIES="0").llm_max_retries == 0
+
+
+def test_llm_limits_reject_invalid_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="llm_max_retries"):
+        load(monkeypatch, LLM_MAX_RETRIES="-1")
+    with pytest.raises(ValidationError, match="llm_timeout_seconds"):
+        load(monkeypatch, LLM_TIMEOUT_SECONDS="0")
 
 
 def test_settings_are_cached(monkeypatch: pytest.MonkeyPatch) -> None:
