@@ -46,6 +46,27 @@ curl -X POST localhost:8765/tasks/<job_id>/approve -H "Content-Type: application
 
 Los informes aprobados se escriben en `outbox/` (efecto simulado de "publicar").
 
+### Servidor MCP
+
+Además de la API, el proyecto incluye un servidor [MCP](https://modelcontextprotocol.io) que expone las dos herramientas de los agentes, `search_legal_corpus` y `calculate_rent_adjustment`, a cualquier cliente compatible (por ejemplo Claude Desktop). Usa las mismas validaciones Pydantic que los agentes. Necesita Redis y las claves del `.env`, igual que la API.
+
+```bash
+python -m tenant_copilot.mcp_server        # habla por stdio, lo lanza el cliente MCP
+```
+
+Configuración de ejemplo para el cliente (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "tenant-copilot": {
+      "command": "C:/ruta/al/repo/.venv/Scripts/python.exe",
+      "args": ["-m", "tenant_copilot.mcp_server"]
+    }
+  }
+}
+```
+
 ## Cómo funciona
 
 ```mermaid
@@ -130,6 +151,7 @@ src/tenant_copilot/
   persistence/    cliente Redis y almacén de jobs
   observability/  enmascarado de datos personales y tracer de LangSmith
   api/            app FastAPI, esquemas, ejecución en segundo plano y cableado de producción
+  mcp_server/     servidor MCP con la búsqueda legal y el cálculo de ajuste
 scripts/          ingesta, evaluación, escenarios, diagrama y utilidades de línea de comandos
 data/             corpus legal, set de evaluación y contrato de ejemplo (sintético)
 docs/adr/         decisiones de arquitectura
@@ -185,5 +207,4 @@ Capturas de la corrida de [`scenario_runs.md`](docs/evidence/scenario_runs.md), 
 - **Enmascarado de datos personales:** son patrones de identificadores argentinos conocidos; **no detecta nombres de personas ni domicilios** en texto libre.
 - **Citas:** el sistema verifica que cada id citado se haya recuperado, pero no que el artículo respalde semánticamente la afirmación. Eso lo revisa una persona.
 - **Modelos gratuitos:** los planes gratuitos tienen límites de cuota y sus términos de uso de datos varían; no cargues contratos reales sin revisarlos.
-- **Servidor MCP:** previsto como componente opcional en la consigna, no está implementado.
 - **Ajuste de alquiler:** el módulo solo hace la matemática; qué índice y qué periodicidad corresponden lo deciden el contrato y la normativa, no el código.
